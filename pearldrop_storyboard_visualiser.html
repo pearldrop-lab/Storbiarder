@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pearldrop Storyboard Visualiser — Full Prototype</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#0f1115;color:#eaeaea;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+  header{position:sticky;top:0;z-index:10;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 16px;background:#141824;border-bottom:1px solid #2a2f3a}
+  h1{margin:0 8px 0 0;font-size:18px}
+  .spacer{flex:1}
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  button,select,input,textarea{background:#1a1f2b;color:#f0f3f8;border:1px solid #2a2f3a;border-radius:8px;padding:8px 10px;font:inherit}
+  button{cursor:pointer}
+  button.primary{background:#3a6df0;border-color:#3a6df0;color:#fff}
+  button.ghost{background:transparent;border-color:#3a6df0;color:#a8c1ff}
+  button.warn{background:#8a2e2e;border-color:#8a2e2e;color:#fff}
+  .status{font-size:12px;opacity:.8;padding:4px 8px;border:1px solid #2a2f3a;border-radius:999px}
+  .ok{color:#6ee7a8;border-color:#1f3b2a;background:#0e1a14}
+  .bad{color:#fda4af;border-color:#3b1f26;background:#1a0f12}
+  .container{padding:16px;max-width:1200px;margin:0 auto}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+  .card{background:#151a24;border:1px solid #2a2f3a;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+  .card[draggable="true"]{cursor:grab}
+  .card.dragging{opacity:.6;outline:2px dashed #3a6df0}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+  .stack{display:flex;flex-direction:column;gap:4px}
+  .stack label{font-size:12px;opacity:.85}
+  textarea{min-height:60px;resize:vertical}
+  .thumb{position:relative;width:100%;background:#0b0e14;border:1px solid #2a2f3a;border-radius:10px;overflow:hidden;aspect-ratio:16/9}
+  .thumb[data-aspect="16:9"]{aspect-ratio:16/9}
+  .thumb[data-aspect="9:16"]{aspect-ratio:9/16}
+  .thumb[data-aspect="1:1"]{aspect-ratio:1/1}
+  .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .shotnum{position:absolute;top:6px;left:6px;background:rgba(0,0,0,.55);padding:4px 6px;border-radius:6px;font-weight:700;font-size:12px;border:1px solid rgba(255,255,255,.15)}
+  .overlay{position:absolute;bottom:6px;left:6px;display:flex;gap:6px;flex-wrap:wrap}
+  .pill{font-size:11px;padding:3px 6px;border-radius:999px;border:1px solid rgba(255,255,255,.12);background:rgba(0,0,0,.5)}
+  .label{position:absolute;bottom:6px;right:6px;background:var(--label,#2d3a58);padding:4px 6px;border-radius:6px;font-size:11px;opacity:.9;border:1px solid rgba(255,255,255,.12)}
+  .dropzone{border:1px dashed #3a6df0;padding:8px;border-radius:8px;text-align:center;font-size:12px;opacity:.9}
+  .handle{user-select:none;font-size:12px;opacity:.7}
+  .footer{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+  details{background:#101522;border:1px solid #2a2f3a;border-radius:12px;padding:12px}
+  summary{cursor:pointer}
+  @media print{
+    header, .help, .dropzone, .delete, .ghost, .warn{display:none!important}
+    body{background:#fff;color:#000}
+    .card{page-break-inside:avoid;border-color:#ddd}
+    .thumb{border-color:#ddd}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎬 Pearldrop Storyboard Visualiser</h1>
+  <div class="toolbar">
+    <button id="addShot" class="primary">Add shot</button>
+    <button id="clearAll" class="warn">Clear all</button>
+    <select id="aspect">
+      <option value="16:9">16:9</option>
+      <option value="9:16">9:16 (vertical)</option>
+      <option value="1:1">1:1</option>
+    </select>
+    <button id="exportJSON" class="ghost">Export JSON</button>
+    <button id="importJSON" class="ghost">Import JSON</button>
+    <button id="exportCSV" class="ghost">Export CSV</button>
+    <button id="saveHTML" class="ghost">Export self‑contained HTML</button>
+    <button id="printPDF" class="ghost">Print / Export PDF</button>
+    <span id="durationTotal" class="status">Total: 00:00</span>
+    <span id="storageStatus" class="status">Saving…</span>
+  </div>
+  <div class="spacer"></div>
+</header>
+
+<div class="container">
+  <div id="grid" class="grid" aria-live="polite"></div>
+
+  <details class="help">
+    <summary>Help & WordPress embed</summary>
+    <p><strong>Works locally:</strong> double‑click the HTML to open in Chrome/Edge/Safari. No server needed. If your preview app sandboxes storage, use <em>Export JSON</em> regularly.</p>
+    <ul>
+      <li><em>Add shot</em> → create panels. Drag cards (anywhere on the card) to reorder.</li>
+      <li>Click the frame or drop an image to attach a reference.</li>
+      <li>Aspect ratio is global (16:9, 9:16, 1:1).</li>
+      <li>Autosave uses your browser storage if allowed. Status shows if it’s available.</li>
+      <li>Export/Import JSON to move boards between machines or share.</li>
+      <li><em>Export self‑contained HTML</em> bakes your shots into a single file you can email.</li>
+    </ul>
+    <p><strong>WordPress:</strong> upload the HTML somewhere like <code>/tools/storyboard.html</code> and embed via an HTML block with an <code>&lt;iframe src="..." width="100%" height="1400"&gt;</code>.</p>
+  </details>
+</div>
+
+<template id="cardTemplate">
+  <div class="card" draggable="true">
+    <div class="footer">
+      <span class="handle">⇅ Drag</span>
+      <button class="delete warn">Delete</button>
+    </div>
+    <div class="thumb" data-aspect="16:9">
+      <span class="shotnum">#1</span>
+      <div class="overlay">
+        <span class="pill pill-type">Wide</span>
+        <span class="pill pill-angle">Eye</span>
+        <span class="pill pill-move">Static</span>
+      </div>
+      <span class="label"></span>
+      <img alt="Reference">
+    </div>
+    <div class="dropzone">Drop image here or click the frame to upload</div>
+
+    <div class="row3">
+      <div class="stack">
+        <label>Scene</label>
+        <input type="text" class="scene" placeholder="e.g. 1">
+      </div>
+      <div class="stack">
+        <label>Shot</label>
+        <input type="text" class="shot" placeholder="e.g. 1A">
+      </div>
+      <div class="stack">
+        <label>Duration (mm:ss)</label>
+        <input type="text" class="duration" placeholder="00:04">
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="stack">
+        <label>Title</label>
+        <input type="text" class="title" placeholder="e.g. Opening wide of quad">
+      </div>
+      <div class="stack">
+        <label>Location</label>
+        <input type="text" class="location" placeholder="e.g. Bridge of Sighs">
+      </div>
+    </div>
+
+    <div class="row3">
+      <div class="stack">
+        <label>Shot type</label>
+        <select class="shotType">
+          <option>Wide</option><option>Medium</option><option>Close-up</option><option>Extreme CU</option>
+          <option>Drone</option><option>Gimbal</option><option>Handheld</option><option>Static</option>
+          <option>Interview</option><option>Cutaway</option><option>POV</option><option>Other</option>
+        </select>
+      </div>
+      <div class="stack">
+        <label>Angle</label>
+        <select class="angle">
+          <option>Eye</option><option>High</option><option>Low</option><option>Dutch</option>
+        </select>
+      </div>
+      <div class="stack">
+        <label>Movement</label>
+        <select class="movement">
+          <option>Static</option><option>Pan</option><option>Tilt</option><option>Push</option><option>Pull</option>
+          <option>Dolly</option><option>Truck</option><option>Crane</option><option>Handheld</option><option>Gimbal</option><option>Drone</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="row3">
+      <div class="stack">
+        <label>Lens / Framing</label>
+        <input type="text" class="lens" placeholder="24mm, symmetrical, low angle">
+      </div>
+      <div class="stack">
+        <label>Focal length (mm)</label>
+        <input type="number" class="focal" min="0" step="1" placeholder="24">
+      </div>
+      <div class="stack">
+        <label>Frame rate</label>
+        <input type="text" class="fps" placeholder="25p / 50p">
+      </div>
+    </div>
+
+    <div class="stack">
+      <label>Description / Action</label>
+      <textarea class="desc" placeholder="What happens in this shot?"></textarea>
+    </div>
+
+    <div class="row">
+      <div class="stack">
+        <label>Audio notes</label>
+        <input type="text" class="audio" placeholder="Lav on subject, room tone">
+      </div>
+      <div class="stack">
+        <label>Lighting notes</label>
+        <input type="text" class="light" placeholder="Key 3/4, warm practicals">
+      </div>
+    </div>
+
+    <div class="stack">
+      <label>Safety / Risk notes</label>
+      <textarea class="safety" placeholder="Cable ramps, fire lane clear, CAA permissions…"></textarea>
+    </div>
+
+    <div class="stack">
+      <label>AI Prompt (optional)</label>
+      <textarea class="prompt" placeholder="Describe the visual — subject, mood, lighting, style."></textarea>
+    </div>
+
+    <div class="row">
+      <div class="stack">
+        <label>Colour label</label>
+        <select class="colour">
+          <option value="">None</option>
+          <option value="#3a6df0">Primary</option>
+          <option value="#36b37e">Success</option>
+          <option value="#e1a32a">Amber</option>
+          <option value="#e34c4c">Urgent</option>
+          <option value="#a461d8">Alt</option>
+        </select>
+      </div>
+      <div class="stack">
+        <label>&nbsp;</label>
+        <button class="dup ghost">Duplicate</button>
+      </div>
+    </div>
+
+    <input type="file" class="file" accept="image/*" style="display:none;">
+  </div>
+</template>
+
+<script>
+  const grid = document.getElementById('grid');
+  const template = document.getElementById('cardTemplate');
+  const addBtn = document.getElementById('addShot');
+  const clearAllBtn = document.getElementById('clearAll');
+  const aspectSel = document.getElementById('aspect');
+  const exportBtn = document.getElementById('exportJSON');
+  const importBtn = document.getElementById('importJSON');
+  const exportCsvBtn = document.getElementById('exportCSV');
+  const printBtn = document.getElementById('printPDF');
+  const saveHtmlBtn = document.getElementById('saveHTML');
+  const durationTotal = document.getElementById('durationTotal');
+  const storageStatus = document.getElementById('storageStatus');
+
+  let aspect = loadKV('sb_aspect') || '16:9';
+  aspectSel.value = aspect;
+
+  function storageAvailable() {
+    try {
+      const x = '__sb__';
+      localStorage.setItem(x, x);
+      localStorage.removeItem(x);
+      return true;
+    } catch(e) { return false; }
+  }
+  const canStore = storageAvailable();
+  storageStatus.textContent = canStore ? 'Autosave: on' : 'Autosave: off (use Export JSON)';
+  storageStatus.classList.add(canStore ? 'ok' : 'bad');
+
+  function getCardData(card){
+    const img = card.querySelector('img');
+    return {
+      scene: val('.scene'), shot: val('.shot'), duration: val('.duration'),
+      title: val('.title'), location: val('.location'),
+      shotType: sel('.shotType'), angle: sel('.angle'), movement: sel('.movement'),
+      lens: val('.lens'), focal: val('.focal'), fps: val('.fps'),
+      desc: val('.desc'), audio: val('.audio'), light: val('.light'), safety: val('.safety'),
+      prompt: val('.prompt'), colour: sel('.colour'),
+      image: img && img.src && img.src.startsWith('data:') ? img.src : ''
+    };
+    function val(q){ const el = card.querySelector(q); return el ? el.value : ''; }
+    function sel(q){ const el = card.querySelector(q); return el ? el.value : ''; }
+  }
+
+  function applyCardData(card, d){
+    set('.scene', d.scene); set('.shot', d.shot); set('.duration', d.duration);
+    set('.title', d.title); set('.location', d.location);
+    setSel('.shotType', d.shotType || 'Wide'); setSel('.angle', d.angle || 'Eye'); setSel('.movement', d.movement || 'Static');
+    set('.lens', d.lens); set('.focal', d.focal); set('.fps', d.fps);
+    set('.desc', d.desc); set('.audio', d.audio); set('.light', d.light); set('.safety', d.safety);
+    set('.prompt', d.prompt); setSel('.colour', d.colour || '');
+    const label = card.querySelector('.label');
+    label.style.setProperty('--label', d.colour || '#2d3a58');
+    label.textContent = d.colour ? 'Label' : '';
+    const img = card.querySelector('img');
+    if (d.image){ img.src = d.image; img.style.display = 'block'; } else { img.removeAttribute('src'); }
+    // Update overlay pills
+    card.querySelector('.pill-type').textContent = d.shotType || 'Wide';
+    card.querySelector('.pill-angle').textContent = d.angle || 'Eye';
+    card.querySelector('.pill-move').textContent = d.movement || 'Static';
+    function set(q, v){ const el = card.querySelector(q); if (el) el.value = v || ''; }
+    function setSel(q, v){ const el = card.querySelector(q); if (el && v) el.value = v; }
+  }
+
+  function addCard(data={}){
+    const node = template.content.firstElementChild.cloneNode(true);
+    node.querySelector('.thumb').dataset.aspect = aspect;
+    applyCardData(node, data);
+
+    const fileInput = node.querySelector('.file');
+    const dropzone = node.querySelector('.dropzone');
+    const thumb = node.querySelector('.thumb');
+    function pickFile(){ fileInput.click(); }
+    thumb.addEventListener('click', pickFile);
+    dropzone.addEventListener('click', pickFile);
+    fileInput.addEventListener('change', e => {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => { node.querySelector('img').src = reader.result; saveAll(); };
+      reader.readAsDataURL(file);
+    });
+    ['dragenter','dragover'].forEach(evt => dropzone.addEventListener(evt, e=>{ e.preventDefault(); dropzone.style.opacity='1'; }));
+    ['dragleave','drop'].forEach(evt => dropzone.addEventListener(evt, e=>{ e.preventDefault(); dropzone.style.opacity='.9'; }));
+    dropzone.addEventListener('drop', e=>{
+      const f = e.dataTransfer.files?.[0]; if(!f) return;
+      const r = new FileReader();
+      r.onload = ()=>{ node.querySelector('img').src = r.result; saveAll(); };
+      r.readAsDataURL(f);
+    });
+
+    node.querySelector('.delete').addEventListener('click', ()=>{
+      if (confirm('Delete this shot?')){ node.remove(); renumber(); saveAll(); }
+    });
+    node.querySelector('.dup').addEventListener('click', ()=>{
+      const d = getCardData(node);
+      addCard(d);
+    });
+
+    node.addEventListener('dragstart', ()=> node.classList.add('dragging'));
+    node.addEventListener('dragend', ()=>{ node.classList.remove('dragging'); renumber(); saveAll(); });
+
+    node.querySelectorAll('input, textarea, select').forEach(el=>{
+      el.addEventListener('input', ()=>{
+        // update pills/label live
+        if (el.classList.contains('shotType')) node.querySelector('.pill-type').textContent = el.value;
+        if (el.classList.contains('angle')) node.querySelector('.pill-angle').textContent = el.value;
+        if (el.classList.contains('movement')) node.querySelector('.pill-move').textContent = el.value;
+        if (el.classList.contains('colour')){
+          const lab = node.querySelector('.label');
+          lab.style.setProperty('--label', el.value || '#2d3a58');
+          lab.textContent = el.value ? 'Label' : '';
+        }
+        saveAll();
+      });
+    });
+
+    grid.appendChild(node);
+    renumber();
+    saveAll();
+  }
+
+  grid.addEventListener('dragover', e=>{
+    e.preventDefault();
+    const dragging = document.querySelector('.card.dragging');
+    if (!dragging) return;
+    const after = getDragAfterElement(grid, e.clientY);
+    if (after == null) grid.appendChild(dragging);
+    else grid.insertBefore(dragging, after);
+  });
+  function getDragAfterElement(container, y){
+    const cards = [...container.querySelectorAll('.card:not(.dragging)')];
+    return cards.reduce((closest, child)=>{
+      const box = child.getBoundingClientRect();
+      const offset = y - box.top - box.height/2;
+      if (offset < 0 && offset > closest.offset) return {offset, element: child};
+      else return closest;
+    }, {offset: Number.NEGATIVE_INFINITY}).element;
+  }
+
+  function timeToSecs(t){
+    if (!t) return 0;
+    const m = String(t).trim().split(':');
+    if (m.length !== 2) return 0;
+    const mm = parseInt(m[0],10)||0, ss = parseInt(m[1],10)||0;
+    return (mm*60)+ss;
+  }
+  function secsToTime(s){
+    const mm = Math.floor(s/60), ss = s%60;
+    const pad = n => String(n).padStart(2,'0');
+    return pad(mm)+':'+pad(ss);
+  }
+  function updateDurationTotal(){
+    const total = [...grid.children].reduce((acc, card)=> acc + timeToSecs(card.querySelector('.duration').value), 0);
+    durationTotal.textContent = 'Total: ' + secsToTime(total);
+  }
+
+  function saveAll(){
+    const shots = [...grid.children].map(card=> getCardData(card));
+    if (canStore){
+      try {
+        localStorage.setItem('sb_shots', JSON.stringify(shots));
+        localStorage.setItem('sb_aspect', aspect);
+      } catch(e){ /* ignore */ }
+    }
+    updateDurationTotal();
+  }
+
+  function loadAllFromStorage(){
+    if (!canStore) return false;
+    const raw = localStorage.getItem('sb_shots');
+    if (!raw) return false;
+    try {
+      const arr = JSON.parse(raw);
+      grid.innerHTML = '';
+      arr.forEach(d=> addCard(d));
+      return true;
+    } catch(e){ return false; }
+  }
+
+  function renumber(){
+    [...grid.children].forEach((card,i)=>{
+      card.querySelector('.shotnum').textContent = '#'+(i+1);
+      card.querySelector('.thumb').dataset.aspect = aspect;
+    });
+  }
+
+  // Controls
+  addBtn.addEventListener('click', ()=> addCard());
+  clearAllBtn.addEventListener('click', ()=>{
+    if (confirm('Clear all shots?')){ grid.innerHTML=''; saveAll(); updateDurationTotal(); }
+  });
+  aspectSel.addEventListener('change', ()=>{
+    aspect = aspectSel.value;
+    [...grid.children].forEach(c=> c.querySelector('.thumb').dataset.aspect = aspect);
+    saveAll();
+  });
+  exportBtn.addEventListener('click', ()=>{
+    const shots = [...grid.children].map(card=> getCardData(card));
+    download('pearldrop_storyboard.json', JSON.stringify({aspect, shots}, null, 2));
+  });
+  importBtn.addEventListener('click', ()=>{
+    const inp = document.createElement('input');
+    inp.type='file'; inp.accept='application/json';
+    inp.onchange = async (e)=>{
+      const f = e.target.files[0]; if(!f) return;
+      const text = await f.text();
+      try {
+        const obj = JSON.parse(text);
+        aspect = obj.aspect || '16:9';
+        aspectSel.value = aspect;
+        grid.innerHTML = '';
+        (obj.shots||[]).forEach(addCard);
+        saveAll();
+      } catch(err){ alert('Invalid JSON'); }
+    };
+    inp.click();
+  });
+  exportCsvBtn.addEventListener('click', ()=>{
+    const rows = [['#','Scene','Shot','Duration','Title','Location','Type','Angle','Movement','Lens','Focal','FPS','Description','Audio','Lighting','Safety','AI Prompt','Colour']];
+    [...grid.children].forEach((card,i)=>{
+      const d = getCardData(card);
+      rows.push([i+1,d.scene,d.shot,d.duration,d.title,d.location,d.shotType,d.angle,d.movement,d.lens,d.focal,d.fps,d.desc,d.audio,d.light,d.safety,d.prompt,d.colour]);
+    });
+    const csv = rows.map(r=> r.map(x=> `"${String(x??'').replaceAll('"','""')}"`).join(',')).join('\n');
+    download('pearldrop_storyboard.csv', csv);
+  });
+  printBtn.addEventListener('click', ()=> window.print());
+
+  // Export a self-contained HTML with embedded data
+  saveHtmlBtn.addEventListener('click', ()=>{
+    const shots = [...grid.children].map(card=> getCardData(card));
+    const payload = JSON.stringify({aspect, shots});
+    const wrapper = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Storyboard — Snapshot</title></head>
+    <body><script>window.__SB_SNAPSHOT__=${payload};</script>
+    <script>
+    // Simple loader to show the data if opened without the full app
+    document.write('<pre style="white-space:pre-wrap;font-family:ui-monospace,monospace">'+
+      JSON.stringify(window.__SB_SNAPSHOT__, null, 2).replace(/[&<>]/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[s])) +
+    '</pre>');
+    </script></body></html>`;
+    download('pearldrop_storyboard_snapshot.html', wrapper);
+  });
+
+  function download(filename, text){
+    const blob = new Blob([text], {type:'application/octet-stream'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename; a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function loadKV(key){ try { return localStorage.getItem(key); } catch(e){ return null; } }
+
+  // Seed if empty
+  function seed(){
+    addCard({ scene:'1', shot:'1', duration:'00:06', title:'Establishing quad', location:'St John\\'s College',
+      shotType:'Drone', angle:'High', movement:'Drone', lens:'24mm / high wide', focal:'24', fps:'25p',
+      desc:'Golden hour pass over Bridge of Sighs with students walking.',
+      audio:'Ambient crowd + music distant', light:'Warm sunset backlight', safety:'CAA permissions, crowd separation.',
+      prompt:'aerial establishing shot over gothic bridge at sunset, cinematic, shallow haze, detailed architecture',
+      colour:'#3a6df0'
+    });
+    addCard({ scene:'1', shot:'2', duration:'00:03', title:'Crowd reaction', location:'Main lawn',
+      shotType:'Gimbal', angle:'Eye', movement:'Push', lens:'35mm mid', focal:'35', fps:'50p',
+      desc:'Laughing group with confetti cannons. Slow push‑in.',
+      audio:'Nat sound + whoops', light:'Pracs + dusk ambience', safety:'Eye protection for confetti crew.',
+      prompt:'smiling students with confetti outdoors at dusk, cinematic, bokeh lights',
+      colour:'#36b37e'
+    });
+    addCard({ scene:'1', shot:'3', duration:'00:04', title:'Artist on stage', location:'Main stage',
+      shotType:'Static', angle:'Low', movement:'Static', lens:'70-200mm tight', focal:'150', fps:'25p',
+      desc:'Two-camera coverage of headliner. Light sweep and smoke.',
+      audio:'Board feed + crowd mics', light:'Moving heads + haze', safety:'Cable management off pit lane.',
+      prompt:'stage performance, dynamic lighting, smoke, lens flare, dramatic',
+      colour:'#e1a32a'
+    });
+  }
+
+  // Init
+  if (!loadAllFromStorage()) { seed(); }
+  aspectSel.dispatchEvent(new Event('change'));
+  updateDurationTotal();
+</script>
+</body>
+</html>
